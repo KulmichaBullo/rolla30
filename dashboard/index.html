@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rolla30</title>
+    <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #0a0e17;
+            color: #e1e5eb;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background: #0f1520;
+            border-bottom: 1px solid #1e2a3a;
+            flex-shrink: 0;
+        }
+
+        .logo { font-size: 20px; font-weight: 700; color: #a855f7; letter-spacing: 2px; }
+        .logo span { color: #475569; font-weight: 300; }
+
+        .pair-btns { display: flex; gap: 6px; }
+        .pair-btn {
+            padding: 6px 14px; border-radius: 6px; border: 1px solid #1e2a3a;
+            background: #151c2c; color: #94a3b8; font-size: 12px; font-weight: 600;
+            cursor: pointer; transition: all 0.15s;
+        }
+        .pair-btn:hover { border-color: #a855f7; color: #e1e5eb; }
+        .pair-btn.active { background: #a855f7; color: white; border-color: #a855f7; }
+
+        .stats { display: flex; gap: 20px; font-size: 12px; }
+        .stat .label { color: #475569; margin-right: 4px; }
+        .stat .val { color: #e1e5eb; font-weight: 600; font-family: monospace; }
+        .stat .val.purple { color: #a855f7; }
+
+        .toolbar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 8px 20px; background: #0d1117; border-bottom: 1px solid #1e2a3a; flex-shrink: 0;
+        }
+
+        .layout-btns { display: flex; gap: 4px; }
+        .layout-btn {
+            width: 32px; height: 24px; border-radius: 4px; border: 1px solid #1e2a3a;
+            background: #151c2c; cursor: pointer; display: flex; align-items: center;
+            justify-content: center; gap: 1px; padding: 3px; transition: all 0.15s;
+        }
+        .layout-btn:hover { border-color: #a855f7; }
+        .layout-btn.active { background: #1e2a3a; border-color: #a855f7; }
+        .layout-btn .block { background: #475569; border-radius: 1px; flex: 1; height: 100%; }
+        .layout-btn.active .block { background: #a855f7; }
+
+        .setup-badge { padding: 6px 16px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+        .setup-badge.none { background: rgba(100,116,139,0.1); color: #64748b; border: 1px solid rgba(100,116,139,0.2); }
+        .setup-badge.aplus { background: rgba(34,197,94,0.15); color: #22c55e; border: 1px solid rgba(34,197,94,0.3); }
+        .setup-badge.a { background: rgba(134,239,172,0.1); color: #86efac; border: 1px solid rgba(134,239,172,0.2); }
+        .setup-badge.b { background: rgba(250,204,21,0.1); color: #facc15; border: 1px solid rgba(250,204,21,0.2); }
+
+        .toolbar-right { margin-left: auto; display: flex; align-items: center; }
+        .ha-toggle {
+            padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 700;
+            background: #1e293b; color: #475569; cursor: pointer; border: 1px solid #1e2a3a;
+            transition: all 0.15s; user-select: none;
+        }
+        .ha-toggle:hover { border-color: #a855f7; color: #e1e5eb; }
+        .ha-toggle.active { background: #a855f7; color: #fff; border-color: #a855f7; }
+
+        .tf-btns { display: flex; gap: 3px; }
+        .tf-btn {
+            padding: 4px 10px; border-radius: 4px; border: 1px solid transparent;
+            background: transparent; color: #64748b; font-size: 11px; font-weight: 600;
+            cursor: pointer; transition: all 0.15s;
+        }
+        .tf-btn:hover { color: #e1e5eb; }
+        .tf-btn.active { background: #1e2a3a; color: #a855f7; border-color: #1e2a3a; }
+
+        /* === CHART AREA === */
+        .chart-area {
+            flex: 1;
+            display: grid;
+            overflow: hidden;
+        }
+        .chart-area.layout-1 {
+            grid-template-columns: 1fr;
+            grid-template-rows: 1fr;
+        }
+        .chart-area.layout-2 {
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr;
+        }
+        .chart-area.layout-4 {
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+        }
+
+        .chart-cell {
+            flex: 1;
+            position: relative;
+            border-right: 1px solid #1e2a3a;
+            border-bottom: 1px solid #1e2a3a;
+            min-width: 0;
+            min-height: 0;
+        }
+        .chart-cell:last-child { border-right: none; }
+
+        .chart-label {
+            position: absolute; top: 8px; left: 12px; z-index: 10;
+            font-size: 11px; font-weight: 600; color: #a855f7;
+            background: rgba(10,14,23,0.85); padding: 3px 8px; border-radius: 4px;
+            pointer-events: none;
+        }
+        .chart-label .tf { color: #64748b; font-weight: 400; margin-left: 4px; }
+
+        .chart-info {
+            position: absolute; top: 8px; right: 12px; z-index: 10;
+            font-size: 10px; background: rgba(10,14,23,0.9); padding: 6px 10px;
+            border-radius: 6px; border: 1px solid #1e2a3a; pointer-events: none;
+        }
+        .chart-info .fib-row { display: flex; gap: 8px; padding: 0; line-height: 1.5; }
+        .chart-info .fib-pair { display: inline-flex; gap: 4px; align-items: baseline; }
+        .chart-info .fib-label { color: #475569; font-size: 10px; display: inline-block; width: 36px; text-align: right; }
+        .chart-info .fib-price { color: #e1e5eb; font-family: monospace; font-size: 10px; }
+        .chart-info .fib-near { color: #a855f7; font-weight: 700; }
+        .chart-info .fib-line { white-space: nowrap; }
+        .chart-info .trend { margin-top: 6px; padding-top: 6px; border-top: 1px solid #1e2a3a; color: #e1e5eb; font-weight: 600; }
+        .chart-info .conf { color: #94a3b8; margin-top: 4px; font-size: 10px; }
+
+        .chart-status {
+            position: absolute; bottom: 8px; left: 12px; z-index: 10;
+            font-size: 10px; color: #475569; background: rgba(10,14,23,0.85);
+            padding: 3px 8px; border-radius: 4px; pointer-events: none;
+        }
+
+        .chart-controls {
+            position: absolute; bottom: 8px; right: 12px; z-index: 10;
+            display: flex; gap: 4px;
+        }
+        .chart-ctrl-btn {
+            width: 26px; height: 26px; border-radius: 4px;
+            border: 1px solid #1e2a3a; background: rgba(10,14,23,0.9);
+            color: #94a3b8; font-size: 12px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.15s;
+        }
+        .chart-ctrl-btn:hover { border-color: #a855f7; color: #e1e5eb; }
+
+        /* === BOTTOM BAR === */
+        .bottombar {
+            display: flex; gap: 8px; padding: 8px 20px;
+            background: #0d1117; border-top: 1px solid #1e2a3a; flex-shrink: 0;
+            overflow-x: auto;
+        }
+        .setup-card {
+            min-width: 180px; padding: 8px 12px; border-radius: 6px;
+            background: #151c2c; border: 1px solid #1e2a3a; cursor: pointer; transition: all 0.15s;
+            flex-shrink: 0;
+        }
+        .setup-card:hover { border-color: #a855f7; }
+        .setup-card .pair { font-size: 12px; font-weight: 700; color: #e1e5eb; }
+        .setup-card .grade { font-size: 14px; font-weight: 800; margin: 2px 0; }
+        .setup-card .details { font-size: 10px; color: #64748b; line-height: 1.3; }
+    </style>
+</head>
+<body>
+
+<div class="topbar">
+    <div class="logo">ROLLA<span>30</span></div>
+    <div class="pair-btns" id="pair-btns"></div>
+    <div class="stats">
+        <div class="stat"><span class="label">Bal</span><span class="val" id="balance">—</span></div>
+        <div class="stat"><span class="label">Eq</span><span class="val" id="equity">—</span></div>
+        <div class="stat"><span class="label">XAU</span><span class="val purple" id="price-xau">—</span></div>
+        <div class="stat"><span class="label">GBP</span><span class="val" id="price-gbp">—</span></div>
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="layout-btns">
+        <div class="layout-btn" data-layout="1" onclick="setLayout(1)" title="1 chart">
+            <div class="block" style="width:100%;height:100%"></div>
+        </div>
+        <div class="layout-btn" data-layout="2" onclick="setLayout(2)" title="2 charts">
+            <div class="block"></div><div class="block"></div>
+        </div>
+        <div class="layout-btn active" data-layout="4" onclick="setLayout(4)" title="4 charts">
+            <div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:1px;width:100%;height:100%">
+                <div class="block"></div><div class="block"></div>
+                <div class="block"></div><div class="block"></div>
+            </div>
+        </div>
+    </div>
+    <div class="tf-btns" id="tf-btns"></div>
+    <div class="toolbar-right">
+        <div class="ha-toggle" id="forecast-toggle" onclick="toggleForecast()" title="TimesFM Forecast">FC</div>
+        <div class="ha-toggle" id="ha-toggle" onclick="toggleHA()" title="Heikin Ashi">HA</div>
+    </div>
+    <div id="setup-badge" class="setup-badge none">Loading...</div>
+</div>
+
+<div class="chart-area" id="chart-area"></div>
+
+<div class="bottombar" id="setups-bar"></div>
+
+<script>
+const PAIRS = ['XAUUSD', 'GBPJPY'];
+const ALL_TFS = ['M3', 'M30', 'H4', 'D1'];
+const TF_LABELS = { M3:'3m', M5:'5m', M15:'15m', M30:'30m', H1:'1H', H4:'4H', D1:'D', W1:'W' };
+
+let haMode = false; // Heikin Ashi toggle
+let forecastMode = false; // TimesFM forecast toggle
+
+const FIB_COLORS = {
+    '0.000':'#9ca3af','0.236':'#ef4444','0.382':'#f97316',
+    '0.500':'#22c55e','0.618':'#06b6d4','0.786':'#38bdf8',
+    '0.886':'#9ca3af','1.000':'#9ca3af',
+    '-0.270':'#ef4444','-0.618':'#2563eb',
+};
+const KEY_FIBS = ['0.000','0.236','0.382','0.500','0.618','0.786','1.000'];
+const FIB_SORT = { '0.000':0,'0.236':1,'0.382':2,'0.500':3,'0.618':4,'0.786':5,'1.000':6 };
+
+// === CHART CONTROLS ===
+function toHeikinAshi(candles) {
+    const ha = [];
+    for (let i = 0; i < candles.length; i++) {
+        const c = candles[i];
+        const haClose = (c.open + c.high + c.low + c.close) / 4;
+        let haOpen;
+        if (i === 0) {
+            haOpen = (c.open + c.close) / 2;
+        } else {
+            haOpen = (ha[i-1].open + ha[i-1].close) / 2;
+        }
+        const haHigh = Math.max(c.high, haOpen, haClose);
+        const haLow = Math.min(c.low, haOpen, haClose);
+        ha.push({ time: c.time, open: haOpen, high: haHigh, low: haLow, close: haClose });
+    }
+    return ha;
+}
+
+function toggleHA() {
+    haMode = !haMode;
+    document.getElementById('ha-toggle').classList.toggle('active', haMode);
+    // Re-render all cells
+    cellStates.forEach((cell, i) => {
+        if (!cell.rawCandles || cell.rawCandles.length === 0) return;
+        const displayData = haMode ? toHeikinAshi(cell.rawCandles) : cell.rawCandles;
+        cell.candlesData = displayData;
+        cell.candles.setData(displayData);
+        drawFibs(i);
+    });
+}
+
+async function toggleForecast() {
+    forecastMode = !forecastMode;
+    document.getElementById('forecast-toggle').classList.toggle('active', forecastMode);
+    if (forecastMode) {
+        // Only forecast on slower timeframes: M30, H4, D1
+        const forecastTFs = ['M30', 'H4', 'D1'];
+        cellStates.forEach((cell, i) => {
+            if (forecastTFs.includes(cell.tf)) loadForecast(i);
+        });
+    } else {
+        // Remove forecast lines
+        cellStates.forEach(cell => {
+            if (cell.forecastLine) {
+                try { cell.chart.removeSeries(cell.forecastLine); } catch(e) {}
+                cell.forecastLine = null;
+            }
+        });
+    }
+}
+
+async function loadForecast(index) {
+    const cell = cellStates[index];
+    if (!cell || !cell.pair || !cell.tf) return;
+    const btn = document.getElementById('forecast-toggle');
+    btn.textContent = '⏳';
+    btn.style.opacity = '0.5';
+
+    try {
+        const res = await fetch(`/api/forecast/${cell.pair}/${cell.tf}`);
+        const data = await res.json();
+        if (data.error) { console.warn('Forecast error:', data.error); btn.textContent = 'FC'; btn.style.opacity = '1'; return; }
+
+        const forecast = data.forecast;
+        if (!forecast || forecast.length === 0) return;
+
+        // Remove old forecast line
+        if (cell.forecastLine) {
+            try { cell.chart.removeSeries(cell.forecastLine); } catch(e) {}
+        }
+
+        // Build forecast data with quantiles
+        const lastCandle = cell.candlesData[cell.candlesData.length - 1];
+        const lastTime = lastCandle.time;
+        const tfSeconds = { M3: 180, M30: 1800, H4: 14400, D1: 86400 };
+        const interval = tfSeconds[cell.tf] || 1800;
+
+        const q90 = data.quantiles?.q90 || [];
+        const q10 = data.quantiles?.q10 || [];
+
+        const forecastData = forecast.map((price, i) => ({
+            time: lastTime + (i + 1) * interval,
+            value: price,
+        }));
+
+        // Confidence band (q90 as data, q10 as base)
+        if (q90.length > 0 && q10.length > 0) {
+            try {
+                const bandBase = q10[0]; // baseline at first q10 value
+                const bandFill = cell.chart.addBaselineSeries({
+                    baseValue: { type: 'price', price: bandBase },
+                    topFillColor1: 'rgba(245,158,11,0.12)',
+                    topFillColor2: 'rgba(245,158,11,0.04)',
+                    bottomFillColor1: 'rgba(245,158,11,0.12)',
+                    bottomFillColor2: 'rgba(245,158,11,0.04)',
+                    topLineColor: 'rgba(245,158,11,0.25)',
+                    bottomLineColor: 'rgba(245,158,11,0.25)',
+                    lineWidth: 1,
+                    priceLineVisible: false,
+                    lastValueVisible: false,
+                    crosshairMarkerVisible: false,
+                });
+                // Upper bound (q90)
+                bandFill.setData(q90.map((price, i) => ({
+                    time: lastTime + (i + 1) * interval,
+                    value: price,
+                })));
+                cell.fibLines.push(bandFill);
+            } catch(e) {}
+        }
+
+        // Point forecast line (amber dashed)
+        const line = cell.chart.addLineSeries({
+            color: '#f59e0b',
+            lineWidth: 2,
+            lineStyle: 2,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+        });
+        line.setData(forecastData);
+        cell.forecastLine = line;
+        btn.textContent = '✅';
+        setTimeout(() => { btn.textContent = 'FC'; btn.style.opacity = '1'; }, 2000);
+    } catch(e) {
+        console.warn('Forecast fetch failed:', e.message);
+        btn.textContent = 'FC';
+        btn.style.opacity = '1';
+    }
+}
+
+function resetChart(index) {
+    const cell = cellStates[index];
+    if (!cell || !cell.candlesData || cell.candlesData.length === 0) return;
+    // Show last 200 candles (full data)
+    const data = cell.candlesData;
+    const from = Math.max(0, data.length - 200);
+    cell.chart.timeScale().setVisibleLogicalRange({ from: 0, to: data.length });
+    cell.chart.priceScale('right').applyOptions({ autoScale: true });
+}
+
+function zoomIn(index) {
+    const cell = cellStates[index];
+    if (!cell) return;
+    const ts = cell.chart.timeScale();
+    const range = ts.getVisibleLogicalRange();
+    if (range) {
+        const mid = (range.from + range.to) / 2;
+        const newSize = (range.to - range.from) * 0.7;
+        ts.setVisibleLogicalRange({ from: mid - newSize/2, to: mid + newSize/2 });
+    }
+}
+
+function zoomOut(index) {
+    const cell = cellStates[index];
+    if (!cell) return;
+    const ts = cell.chart.timeScale();
+    const range = ts.getVisibleLogicalRange();
+    if (range) {
+        const mid = (range.from + range.to) / 2;
+        const newSize = (range.to - range.from) * 1.4;
+        ts.setVisibleLogicalRange({ from: mid - newSize/2, to: mid + newSize/2 });
+    }
+}
+
+function scrollLatest(index) {
+    const cell = cellStates[index];
+    if (!cell || !cell.candlesData) return;
+    cell.chart.timeScale().scrollToRealTime();
+}
+
+let currentPair = 'XAUUSD';
+let currentLayout = 4;
+let cellStates = []; // [{pair, tf, chart, candles, volume, fibLines, analysis}]
+let resizeObservers = [];
+
+// === INIT ===
+function init() {
+    renderPairBtns();
+    renderTFBtns();
+    buildGrid();
+    loadAll();
+    setInterval(loadAll, 30000);
+    setInterval(updatePrices, 5000);
+}
+
+function renderPairBtns() {
+    document.getElementById('pair-btns').innerHTML = PAIRS.map(p =>
+        `<div class="pair-btn ${p===currentPair?'active':''}" onclick="selectPair('${p}')">${p}</div>`
+    ).join('');
+}
+
+function renderTFBtns() {
+    // Show which TFs are active - make them clickable in 1-chart mode
+    const isSingle = currentLayout === 1;
+    document.getElementById('tf-btns').innerHTML = ALL_TFS.map(tf => {
+        const active = cellStates.some(c => c.tf === tf && c.pair === currentPair);
+        const onclick = isSingle ? `onclick="switchTF('${tf}')"` : '';
+        return `<div class="tf-btn ${active?'active':''}" ${onclick}>${TF_LABELS[tf]}</div>`;
+    }).join('');
+}
+
+function switchTF(tf) {
+    if (currentLayout !== 1 || cellStates.length < 1) return;
+    cellStates[0].tf = tf;
+    renderTFBtns();
+    rebuildLabels();
+    loadChart(0);
+}
+
+function selectPair(p) {
+    currentPair = p;
+    // Update all cells to the new pair (keep timeframes)
+    cellStates.forEach(c => { c.pair = p; });
+    // Last cell in 4-chart mode is always GBPJPY
+    if (currentLayout === 4 && cellStates.length >= 4) {
+        cellStates[3].pair = 'GBPJPY';
+    }
+    renderPairBtns();
+    rebuildLabels();
+    loadAll();
+}
+
+function setLayout(n) {
+    currentLayout = n;
+    document.querySelectorAll('.layout-btn').forEach(b =>
+        b.classList.toggle('active', parseInt(b.dataset.layout) === n)
+    );
+    buildGrid();
+    loadAll();
+}
+
+function buildGrid() {
+    // Cleanup old charts
+    cellStates.forEach(c => {
+        if (c.chart) { try { c.chart.remove(); } catch(e) {} }
+    });
+    resizeObservers.forEach(ro => ro.disconnect());
+    cellStates = [];
+    resizeObservers = [];
+
+    const area = document.getElementById('chart-area');
+    area.className = `chart-area layout-${currentLayout}`;
+    area.innerHTML = '';
+
+    // Define what each cell shows
+    let configs;
+    if (currentLayout === 1) {
+        configs = [{ pair: currentPair, tf: 'M30' }];
+    } else if (currentLayout === 2) {
+        configs = [
+            { pair: currentPair, tf: 'M30' },
+            { pair: currentPair, tf: 'H4' },
+        ];
+    } else {
+        configs = [
+            { pair: currentPair, tf: 'M3' },
+            { pair: currentPair, tf: 'M30' },
+            { pair: currentPair, tf: 'H4' },
+            { pair: currentPair, tf: 'D1' },
+        ];
+    }
+
+    configs.forEach((cfg, i) => {
+        const cell = document.createElement('div');
+        cell.className = 'chart-cell';
+        cell.id = `cell-${i}`;
+        cell.innerHTML = `
+            <div class="chart-label" id="label-${i}">${cfg.pair}<span class="tf">${TF_LABELS[cfg.tf]}</span></div>
+            <div class="chart-info" id="info-${i}"></div>
+            <div class="chart-status" id="status-${i}">Loading...</div>
+            <div class="chart-controls">
+                <div class="chart-ctrl-btn" onclick="resetChart(${i})" title="Reset view">⟲</div>
+                <div class="chart-ctrl-btn" onclick="zoomIn(${i})" title="Zoom in">+</div>
+                <div class="chart-ctrl-btn" onclick="zoomOut(${i})" title="Zoom out">−</div>
+                <div class="chart-ctrl-btn" onclick="scrollLatest(${i})" title="Go to latest">▸</div>
+            </div>
+        `;
+        area.appendChild(cell);
+
+        const chart = LightweightCharts.createChart(cell, {
+            layout: { background: { type:'solid', color:'#0a0e17' }, textColor:'#475569', fontSize:11 },
+            grid: { vertLines: { color:'#111827' }, horzLines: { color:'#111827' } },
+            crosshair: {
+                mode: LightweightCharts.CrosshairMode.Normal,
+                vertLine: { color:'#374151', width:1, style:2 },
+                horzLine: { color:'#374151', width:1, style:2 },
+            },
+            rightPriceScale: { borderColor:'#1e2a3a', scaleMargins:{ top:0.08, bottom:0.15 } },
+            timeScale: { borderColor:'#1e2a3a', timeVisible:true, secondsVisible:false },
+            handleScroll: { mouseWheel:true, pressedMouseMove:true },
+            handleScale: { mouseWheel:true, pinch:true, axisPressedMouseMove:true },
+        });
+
+        const candles = chart.addCandlestickSeries({
+            upColor:'#22c55e', downColor:'#ef4444',
+            borderUpColor:'#22c55e', borderDownColor:'#ef4444',
+            wickUpColor:'#22c55e', wickDownColor:'#ef4444',
+        });
+
+        const volume = chart.addHistogramSeries({ priceFormat:{ type:'volume' }, priceScaleId:'' });
+        volume.priceScale().applyOptions({ scaleMargins:{ top:0.88, bottom:0 } });
+
+        cellStates.push({ ...cfg, chart, candles, volume, fibLines: [], analysis: null });
+
+        const ro = new ResizeObserver(entries => {
+            const { width, height } = entries[0].contentRect;
+            if (width > 0 && height > 0) chart.applyOptions({ width, height });
+        });
+        ro.observe(cell);
+        resizeObservers.push(ro);
+    });
+
+    renderTFBtns();
+}
+
+function rebuildLabels() {
+    cellStates.forEach((c, i) => {
+        const label = document.getElementById(`label-${i}`);
+        if (label) label.innerHTML = `${c.pair}<span class="tf">${TF_LABELS[c.tf]}</span>`;
+    });
+}
+
+// === DRAW FIBS (CLEAN) ===
+function drawFibs(index) {
+    const cell = cellStates[index];
+    if (!cell || !cell.analysis?.fib_main) return;
+
+    // Remove old fib lines
+    cell.fibLines.forEach(l => { try { cell.chart.removeSeries(l); } catch(e) {} });
+    cell.fibLines = [];
+
+    const fib = cell.analysis.fib_main;
+    const levels = fib.levels;
+    const candles = cell.candlesData;
+    if (!candles || candles.length < 2) return;
+
+    // Diagonal trendline from swing high to swing low
+    try {
+        const shPrice = fib.swing_high;
+        const slPrice = fib.swing_low;
+        if (shPrice && slPrice) {
+            // Find the time of the swing high and low from analysis
+            const swingHighs = cell.analysis.swing_highs || [];
+            const swingLows = cell.analysis.swing_lows || [];
+            const lastSH = swingHighs.length ? swingHighs[swingHighs.length - 1] : null;
+            const lastSL = swingLows.length ? swingLows[swingLows.length - 1] : null;
+            if (lastSH && lastSL) {
+                const trendLine = cell.chart.addLineSeries({
+                    color: '#9ca3af55', lineWidth: 1, lineStyle: 2,
+                    priceLineVisible: false, lastValueVisible: false,
+                    crosshairMarkerVisible: false,
+                });
+                const t1 = Math.min(lastSH.time, lastSL.time);
+                const t2 = Math.max(lastSH.time, lastSL.time);
+                if (lastSH.time < lastSL.time) {
+                    trendLine.setData([
+                        { time: t1, value: shPrice },
+                        { time: t2, value: slPrice },
+                    ]);
+                } else {
+                    trendLine.setData([
+                        { time: t1, value: slPrice },
+                        { time: t2, value: shPrice },
+                    ]);
+                }
+                cell.fibLines.push(trendLine);
+            }
+        }
+    } catch(e) {}
+
+    // Fib lines span between the swing high and low time range
+    const swingHighs = cell.analysis.swing_highs || [];
+    const swingLows = cell.analysis.swing_lows || [];
+    const lastSH = swingHighs.length ? swingHighs[swingHighs.length - 1] : null;
+    const lastSL = swingLows.length ? swingLows[swingLows.length - 1] : null;
+
+    let fibStart, fibEnd;
+    if (lastSH && lastSL) {
+        fibStart = Math.min(lastSH.time, lastSL.time);
+        fibEnd = Math.max(lastSH.time, lastSL.time);
+    } else {
+        const t0 = candles[0].time;
+        const tLast = candles[candles.length - 1].time;
+        const range = tLast - t0;
+        fibStart = t0 + range * 0.5;
+        fibEnd = tLast + range * 0.25;
+    }
+
+    // Blue zone box between 0.618 and 0.786 — only on M3, M30, H4, D1
+    const ZONE_TFS = ['M3', 'M30', 'H4', 'D1'];
+    const currentTF = cell.tf || '';
+    if (ZONE_TFS.includes(currentTF) && levels['0.618'] && levels['0.786']) {
+        try {
+            const zoneTop = levels['0.786'];
+            const zoneBot = levels['0.618'];
+            const lastCandle = candles[candles.length - 1];
+
+            // Top boundary line
+            const topLine = cell.chart.addLineSeries({
+                color: 'rgba(212,175,55,0.4)',
+                lineWidth: 1,
+                lineStyle: 2,
+                priceLineVisible: false,
+                lastValueVisible: false,
+                crosshairMarkerVisible: false,
+            });
+            topLine.setData([
+                { time: fibStart, value: zoneTop },
+                { time: lastCandle.time, value: zoneTop },
+            ]);
+
+            // Bottom boundary line
+            const botLine = cell.chart.addLineSeries({
+                color: 'rgba(212,175,55,0.4)',
+                lineWidth: 1,
+                lineStyle: 2,
+                priceLineVisible: false,
+                lastValueVisible: false,
+                crosshairMarkerVisible: false,
+            });
+            botLine.setData([
+                { time: fibStart, value: zoneBot },
+                { time: lastCandle.time, value: zoneBot },
+            ]);
+
+            // Fill between using baseline series
+            try {
+                const mid = (zoneTop + zoneBot) / 2;
+                const zoneFill = cell.chart.addBaselineSeries({
+                    baseValue: { type: 'price', price: zoneBot },
+                    topFillColor1: 'rgba(212,175,55,0.25)',
+                    topFillColor2: 'rgba(212,175,55,0.12)',
+                    bottomFillColor1: 'rgba(212,175,55,0)',
+                    bottomFillColor2: 'rgba(212,175,55,0)',
+                    topLineColor: 'rgba(212,175,55,0)',
+                    bottomLineColor: 'rgba(212,175,55,0)',
+                    lineWidth: 0,
+                    priceLineVisible: false,
+                    lastValueVisible: false,
+                    crosshairMarkerVisible: false,
+                });
+                zoneFill.setData([
+                    { time: fibStart, value: zoneTop },
+                    { time: lastCandle.time, value: zoneTop },
+                ]);
+                cell.fibLines.push(zoneFill);
+            } catch(e) {
+                // Fallback: thick colored line at midpoint to indicate zone
+                const midLine = cell.chart.addLineSeries({
+                    color: 'rgba(212,175,55,0.15)',
+                    lineWidth: 20,
+                    lineStyle: 0,
+                    priceLineVisible: false,
+                    lastValueVisible: false,
+                    crosshairMarkerVisible: false,
+                });
+                midLine.setData([
+                    { time: fibStart, value: (zoneTop + zoneBot) / 2 },
+                    { time: lastCandle.time, value: (zoneTop + zoneBot) / 2 },
+                ]);
+                cell.fibLines.push(midLine);
+            }
+
+            cell.fibLines.push(topLine, botLine);
+        } catch(e) {}
+    }
+
+    for (const [label, price] of Object.entries(levels)) {
+        const color = FIB_COLORS[label] || '#374151';
+        const isKey = KEY_FIBS.some(k => label === k);
+        const isExt = label.startsWith('-');
+
+        try {
+            const line = cell.chart.addLineSeries({
+                color: isKey ? color : `${color}55`,
+                lineWidth: isKey ? 2 : 1,
+                lineStyle: isExt ? 2 : 0, // 2=dashed, 0=solid
+                priceLineVisible: false,
+                lastValueVisible: false,
+                crosshairMarkerVisible: false,
+            });
+            line.setData([ { time: fibStart, value: price }, { time: fibEnd, value: price } ]);
+            cell.fibLines.push(line);
+        } catch(e) {}
+    }
+
+    // Draw confluence zones as thick purple lines
+    const confs = cell.analysis.confluences || [];
+    confs.slice(0, 3).forEach(conf => {
+        try {
+            const line = cell.chart.addLineSeries({
+                color: '#a855f7', lineWidth: 3, lineStyle: 0,
+                priceLineVisible: true, lastValueVisible: true,
+                crosshairMarkerVisible: false,
+                priceLineColor: '#a855f7', priceLineWidth: 2,
+            });
+            line.setData([ { time: fibStart, value: conf.price }, { time: fibEnd, value: conf.price } ]);
+            cell.fibLines.push(line);
+        } catch(e) {}
+    });
+
+    // Swing high/low markers (floating arrows)
+    const swings_high = cell.analysis.swing_highs || [];
+    const swings_low = cell.analysis.swing_lows || [];
+    const markers = [];
+
+    swings_high.forEach((s, i) => {
+        markers.push({
+            time: s.time,
+            position: 'aboveBar',
+            color: '#ef4444',
+            shape: 'arrowDown',
+            text: (i === swings_high.length - 1) ? '▼ HIGH' : '',
+        });
+    });
+
+    swings_low.forEach((s, i) => {
+        markers.push({
+            time: s.time,
+            position: 'belowBar',
+            color: '#22c55e',
+            shape: 'arrowUp',
+            text: (i === swings_low.length - 1) ? '▲ LOW' : '',
+        });
+    });
+
+    // Sort markers by time and set
+    if (markers.length > 0) {
+        markers.sort((a,b) => a.time - b.time);
+        try { cell.candles.setMarkers(markers); } catch(e) {}
+    }
+}
+
+function updateInfo(index) {
+    const cell = cellStates[index];
+    const el = document.getElementById(`info-${index}`);
+    if (!el || !cell?.analysis) { el.innerHTML = ''; return; }
+
+    const a = cell.analysis;
+    const levels = a.fib_main?.levels || {};
+    const nearest = a.nearest_levels || [];
+    const nearSet = new Set(nearest.map(n => n.label));
+
+    // Fib levels in pairs side by side: row1 [0.000, 0.236], row2 [0.382, 0.500], row3 [0.618, 0.786], row4 [1.000]
+    const sorted = KEY_FIBS.filter(l => levels[l] !== undefined).sort((a,b) => FIB_SORT[a] - FIB_SORT[b]);
+    let html = '';
+    for (let i = 0; i < sorted.length; i += 2) {
+        const l1 = sorted[i];
+        const l2 = sorted[i + 1];
+        const p1 = levels[l1];
+        const near1 = nearSet.has(l1);
+        html += `<div class="fib-row">`;
+        html += `<span class="fib-pair"><span class="fib-label">${l1}</span> <span class="fib-price ${near1?'fib-near':''}">${p1.toFixed(2)}</span></span>`;
+        if (l2 !== undefined) {
+            const p2 = levels[l2];
+            const near2 = nearSet.has(l2);
+            html += `<span class="fib-pair"><span class="fib-label">${l2}</span> <span class="fib-price ${near2?'fib-near':''}">${p2.toFixed(2)}</span></span>`;
+        }
+        html += `</div>`;
+    }
+
+    const confCount = (a.confluences || []).length;
+    if (confCount) html += `<div class="conf">${confCount} confluence</div>`;
+
+    const trendIcon = a.trend === 'up' ? '▲' : a.trend === 'down' ? '▼' : '—';
+    const trendLabel = a.trend === 'up' ? 'Up-trend' : a.trend === 'down' ? 'Down-trend' : 'Neutral';
+    html += `<div class="trend">${trendIcon} ${trendLabel}</div>`;
+
+    // Heikin Ashi trend (M3 and M30 only)
+    const ha = a.ha_trend;
+    if (ha) {
+        const haIcon = ha.trend.includes('up') ? '▲' : ha.trend.includes('down') ? '▼' : '◆';
+        const haColor = ha.trend.includes('up') ? '#22c55e' : ha.trend.includes('down') ? '#ef4444' : '#facc15';
+        const haLabel = ha.trend.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
+        html += `<div class="conf" style="color:${haColor}">HA: ${haIcon} ${haLabel} (${ha.strength})</div>`;
+    }
+
+    el.innerHTML = html;
+}
+
+// === LOAD DATA ===
+async function loadChart(index) {
+    const cell = cellStates[index];
+    if (!cell) return;
+    const status = document.getElementById(`status-${index}`);
+    status.textContent = 'Loading...';
+
+    try {
+        const res = await fetch(`/api/chart/${cell.pair}/${cell.tf}?count=200`);
+        const data = await res.json();
+        if (data.error) { status.textContent = data.error; return; }
+
+        const candleData = data.candles.map(c => ({ time:c.time, open:c.open, high:c.high, low:c.low, close:c.close }));
+        cell.rawCandles = candleData;
+        const displayData = haMode ? toHeikinAshi(candleData) : candleData;
+        cell.candlesData = displayData;
+        cell.candles.setData(displayData);
+
+        cell.volume.setData(data.candles.map(c => ({
+            time:c.time, value:c.volume,
+            color: c.close>=c.open ? 'rgba(34,197,94,0.2)' : 'rgba(239,68,68,0.2)',
+        })));
+
+        cell.analysis = data.analysis;
+        drawFibs(index);
+        updateInfo(index);
+
+        const last = data.candles[data.candles.length-1];
+        const icon = data.analysis.trend==='up'?'▲':data.analysis.trend==='down'?'▼':'—';
+        status.textContent = `${icon} ${last.close.toFixed(2)}`;
+    } catch(e) {
+        status.textContent = e.message;
+    }
+}
+
+async function loadSetup(pair) {
+    try { return await (await fetch(`/api/setup/${pair}`)).json(); } catch { return {}; }
+}
+
+async function loadSetups() {
+    const results = await Promise.all(PAIRS.map(p => loadSetup(p)));
+    document.getElementById('setups-bar').innerHTML = results.map((s,i) => {
+        const g = s.grade||'NONE';
+        const gc = g==='A+'?'#22c55e':g==='A'?'#86efac':g==='B'?'#facc15':'#64748b';
+        return `<div class="setup-card" onclick="selectPair('${PAIRS[i]}')">
+            <div class="pair">${PAIRS[i]}</div>
+            <div class="grade" style="color:${gc}">${g}</div>
+            <div class="details">${s.direction||'—'} | ${s.score||0}pts ${s.rr?'| R:R '+s.rr:''}</div>
+        </div>`;
+    }).join('');
+
+    const main = results[0];
+    const badge = document.getElementById('setup-badge');
+    const gc = main.grade==='A+'?'aplus':main.grade==='A'?'a':main.grade==='B'?'b':'none';
+    badge.className = `setup-badge ${gc}`;
+    badge.textContent = `${currentPair}: ${main.grade||'NONE'} ${main.direction||''} (${main.score||0})`;
+}
+
+async function updatePrices() {
+    try {
+        const [xau, gbp] = await Promise.all([
+            fetch('/api/price/XAUUSD').then(r=>r.json()),
+            fetch('/api/price/GBPJPY').then(r=>r.json()),
+        ]);
+        if (xau.bid) document.getElementById('price-xau').textContent = xau.bid.toFixed(2);
+        if (gbp.bid) document.getElementById('price-gbp').textContent = gbp.bid.toFixed(3);
+    } catch {}
+}
+
+async function loadAccount() {
+    try {
+        const d = await fetch('/api/account').then(r=>r.json());
+        if (d.balance !== undefined) {
+            document.getElementById('balance').textContent = `${d.balance.toFixed(2)} ${d.currency}`;
+            document.getElementById('equity').textContent = `${d.equity.toFixed(2)} ${d.currency}`;
+        }
+    } catch {}
+}
+
+async function loadAll() {
+    await Promise.all([
+        ...cellStates.map((_,i) => loadChart(i)),
+        loadSetups(), loadAccount(), updatePrices(),
+    ]);
+}
+
+init();
+</script>
+</body>
+</html>
